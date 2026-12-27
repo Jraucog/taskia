@@ -22,7 +22,7 @@ window.wasmBindings = bindings;
 let wasm;
 try {
 
-    wasm = await init({ module_or_path: '/taskia/taskia-web-7e527f6dc7b6ff2b_bg.wasm' });
+    wasm = await init({ module_or_path: '/taskia/taskia-web-1f0cc4797993d18b_bg.wasm' });
 } catch (error) {
     dispatchEvent(new CustomEvent("TrunkApplicationStartupFailed", {detail: {error}}));
     throw error;
@@ -32,7 +32,7 @@ try {
 dispatchEvent(new CustomEvent("TrunkApplicationStarted", {detail: {wasm}}));
 
 </script>
-  <link rel="modulepreload" href="/taskia/taskia-web-bb827900501dae36.js" crossorigin="anonymous" integrity="sha384-Pm4Gw3NLdiiaIC35M4AAu8c45F4OLn4ORtx/s1S0tZQP+wVSwzijoHnIfkOVeg65"><link rel="preload" href="/taskia/taskia-web-7e527f6dc7b6ff2b_bg.wasm" crossorigin="anonymous" integrity="sha384-uNadfMeKQjj+zEt8UNVYk/qqoTrtDV9FQqLZeRlz5YGWfAJil/7THtegVFwlJU9f" as="fetch" type="application/wasm"></head>
+  <link rel="modulepreload" href="/taskia/taskia-web-bb827900501dae36.js" crossorigin="anonymous" integrity="sha384-Pm4Gw3NLdiiaIC35M4AAu8c45F4OLn4ORtx/s1S0tZQP+wVSwzijoHnIfkOVeg65"><link rel="preload" href="/taskia/taskia-web-1f0cc4797993d18b_bg.wasm" crossorigin="anonymous" integrity="sha384-vQnsDyR8sqRqc54Fa+iKZPRAqMfpbBQmyfD+RkU80chflaejdKqQZATnkTUUPhe8" as="fetch" type="application/wasm"></head>
   <body class="healthy-canvas text-slate-100 antialiased">
     <noscript>Activa JavaScript/WebAssembly para ejecutar TASKIA.</noscript>
     <script>
