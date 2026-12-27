@@ -357,10 +357,13 @@ pub fn HabitDetailModal(habit: HabitDto) -> impl IntoView {
             return;
         };
         wasm_bindgen_futures::spawn_local(async move {
-            if api::delete_habit(&token, hid).await.is_ok() {
-                store.active_modal.set(ActiveModal::None);
-                store.notify("Hábito eliminado.");
-                store.refresh_all();
+            match api::delete_habit(&token, hid).await {
+                Ok(()) => {
+                    store.active_modal.set(ActiveModal::None);
+                    store.notify("Hábito eliminado.");
+                    store.refresh_all();
+                }
+                Err(e) => store.notify(format!("No se pudo eliminar: {e}")),
             }
         });
     };

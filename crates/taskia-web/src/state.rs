@@ -181,11 +181,13 @@ impl AppStore {
 
     pub fn notify(self, msg: impl Into<String>) {
         let text = msg.into();
-        self.toast_message.set(Some(text));
+        self.toast_message.set(Some(text.clone()));
         let toast = self.toast_message;
         wasm_bindgen_futures::spawn_local(async move {
             gloo_timers::future::TimeoutFuture::new(3500).await;
-            toast.set(None);
+            if toast.get_untracked().as_deref() == Some(text.as_str()) {
+                toast.set(None);
+            }
         });
     }
 

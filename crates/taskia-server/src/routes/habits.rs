@@ -394,6 +394,11 @@ pub async fn replace_habit(
     let existing = fetch_accessible_habit(&state.pool, id, auth.id)
         .await?
         .ok_or_else(|| AppError::NotFound(format!("Hábito {id} no encontrado")))?;
+    if existing.user_id != auth.id {
+        return Err(AppError::Forbidden(
+            "Solo el creador puede editar este hábito".to_owned(),
+        ));
+    }
 
     let title = payload.title.trim();
     if title.is_empty() || title.len() > 200 {
@@ -443,6 +448,11 @@ pub async fn patch_habit(
     let existing = fetch_accessible_habit(&state.pool, id, auth.id)
         .await?
         .ok_or_else(|| AppError::NotFound(format!("Hábito {id} no encontrado")))?;
+    if existing.user_id != auth.id {
+        return Err(AppError::Forbidden(
+            "Solo el creador puede editar este hábito".to_owned(),
+        ));
+    }
 
     let title = payload
         .title
@@ -477,7 +487,10 @@ pub async fn patch_habit(
     let frequency_type = payload
         .frequency_type
         .map_or(existing.frequency_type, |f| f.as_str().to_owned());
-    let days_of_week = payload.days_of_week.unwrap_or(existing.days_of_week);
+    let days_of_week = payload
+        .days_of_week
+        .map(|d| d.trim().to_owned())
+        .unwrap_or(existing.days_of_week);
     let day_offset = payload.day_offset.unwrap_or(existing.day_offset);
     let weekly_target = payload
         .weekly_target
@@ -529,6 +542,11 @@ pub async fn delete_habit(
     let existing = fetch_accessible_habit(&state.pool, id, auth.id)
         .await?
         .ok_or_else(|| AppError::NotFound(format!("Hábito {id} no encontrado")))?;
+    if existing.user_id != auth.id {
+        return Err(AppError::Forbidden(
+            "Solo el creador puede eliminar este hábito".to_owned(),
+        ));
+    }
 
     sqlx::query("DELETE FROM habits WHERE id = ?")
         .bind(existing.id)

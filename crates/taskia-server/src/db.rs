@@ -118,8 +118,13 @@ pub async fn import_legacy_django_db(
         return Ok(0);
     }
 
-    let legacy_url = format!("sqlite://{}?mode=ro", legacy_path.display());
-    let legacy_pool = SqlitePool::connect(&legacy_url).await?;
+    let legacy_opts = SqliteConnectOptions::new()
+        .filename(legacy_path)
+        .read_only(true);
+    let legacy_pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect_with(legacy_opts)
+        .await?;
     let mut imported_habits = 0usize;
 
     let users: Vec<(i64, String, String, String, String, String, i64)> = sqlx::query_as(

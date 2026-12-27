@@ -99,13 +99,24 @@ pub async fn register(
         ));
     }
 
-    let password_hash = hash_password(&payload.password)?;
+    let raw_password = payload.password.clone();
+    let password_hash = tokio::task::spawn_blocking(move || hash_password(&raw_password))
+        .await
+        .map_err(|e| AppError::Internal(format!("password task failed: {e}")))??;
+
     let res = sqlx::query("INSERT INTO users (username, email, password_hash) VALUES (?, ?, ?)")
         .bind(username)
         .bind(payload.email.trim())
         .bind(&password_hash)
         .execute(&state.pool)
-        .await?;
+        .await
+        .map_err(|err| {
+            if err.to_string().contains("UNIQUE") {
+                AppError::BadRequest("Ese nombre de usuario ya está registrado.".to_owned())
+            } else {
+                AppError::Database(err)
+            }
+        })?;
 
     let user_id = res.last_insert_rowid();
     let user = load_user_dto(&state.pool, user_id, false).await?;
@@ -135,12 +146,21 @@ pub async fn login(
         return Err(AppError::Unauthorized("Cuenta inactiva".to_owned()));
     }
 
-    match verify_password(&payload.password, &stored_hash) {
+    let pw_check = payload.password.clone();
+    let hash_for_check = stored_hash.clone();
+    let outcome = tokio::task::spawn_blocking(move || verify_password(&pw_check, &hash_for_check))
+        .await
+        .map_err(|e| AppError::Internal(format!("verify task failed: {e}")))?;
+
+    match outcome {
         VerifyOutcome::Invalid => {
             return Err(AppError::Unauthorized("Credenciales invalidas".to_owned()));
         }
         VerifyOutcome::ValidNeedsRehash => {
-            if let Ok(upgraded) = hash_password(&payload.password) {
+            let pw_rehash = payload.password.clone();
+            if let Ok(Ok(upgraded)) =
+                tokio::task::spawn_blocking(move || hash_password(&pw_rehash)).await
+            {
                 let _ = sqlx::query("UPDATE users SET password_hash = ? WHERE id = ?")
                     .bind(&upgraded)
                     .bind(user_id)
@@ -162,6 +182,17 @@ pub async fn refresh(
     Json(payload): Json<RefreshRequestDto>,
 ) -> Result<Json<RefreshResponseDto>, AppError> {
     let claims = verify_token(&payload.refresh, "refresh", &state.config.jwt_secret)?;
+    let active_row: Option<(i64,)> =
+        sqlx::query_as("SELECT is_active FROM users WHERE id = ? LIMIT 1")
+            .bind(claims.user_id)
+            .fetch_optional(&state.pool)
+            .await?;
+    if !matches!(active_row, Some((1,))) {
+        return Err(AppError::Unauthorized(
+            "Usuario inactivo o inexistente".to_owned(),
+        ));
+    }
+
     let access = issue_token(
         claims.user_id,
         &claims.username,

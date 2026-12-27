@@ -30,10 +30,13 @@ pub fn UserProfileModal() -> impl IntoView {
                 notifications_enabled: None,
                 intensity_level: None,
             };
-            if let Ok(updated_user) = api::update_me(&token, &req).await {
-                store.current_user.set(Some(updated_user));
-                audio::play_celebration_chime();
-                store.notify("Coach actualizado.");
+            match api::update_me(&token, &req).await {
+                Ok(updated_user) => {
+                    store.current_user.set(Some(updated_user));
+                    audio::play_celebration_chime();
+                    store.notify("Coach actualizado.");
+                }
+                Err(e) => store.notify(format!("Error actualizando coach: {e}")),
             }
         });
     };

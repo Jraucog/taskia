@@ -290,7 +290,7 @@ async fn habits_crud_toggle_sharing_plan_inheritance_and_metrics() {
             .contains(&json!("maria"))
     );
 
-    // Maria cannot re-share (owner-only -> 403)
+    // Maria cannot re-share, patch, or delete Joshua's habit (owner-only -> 403)
     let (st_forb, _, _) = send_json(
         &app,
         Method::POST,
@@ -300,6 +300,26 @@ async fn habits_crud_toggle_sharing_plan_inheritance_and_metrics() {
     )
     .await;
     assert_eq!(st_forb, StatusCode::FORBIDDEN);
+
+    let (st_forb_patch, _, _) = send_json(
+        &app,
+        Method::PATCH,
+        &format!("/api/habits/{h1_id}/"),
+        Some(&tok_maria),
+        Some(json!({ "title": "Hijacked" })),
+    )
+    .await;
+    assert_eq!(st_forb_patch, StatusCode::FORBIDDEN);
+
+    let (st_forb_del, _, _) = send_json(
+        &app,
+        Method::DELETE,
+        &format!("/api/habits/{h1_id}/"),
+        Some(&tok_maria),
+        None,
+    )
+    .await;
+    assert_eq!(st_forb_del, StatusCode::FORBIDDEN);
 
     // Maria sees & toggles shared habit
     let (st_tog, tog_body, _) = send_json(
