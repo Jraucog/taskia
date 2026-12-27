@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#020617" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Taskia" />
+    <title>TASKIA — Sistema Operativo de Rendimiento &amp; Bio-Hacking (Rust WASM)</title>
+    <link rel="icon" type="image/svg+xml" href="/public/favicon.svg" />
+    <link rel="apple-touch-icon" href="/public/apple-touch-icon-180x180.png" />
+    <link rel="manifest" href="/public/manifest.webmanifest" />
+    <link data-trunk rel="copy-dir" href="public" />
+    <link data-trunk rel="tailwind-css" href="styles/input.css" />
+    <link data-trunk rel="rust" data-wasm-opt="z" />
+  </head>
+  <body class="healthy-canvas text-slate-100 antialiased">
+    <noscript>Activa JavaScript/WebAssembly para ejecutar TASKIA.</noscript>
+    <script>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('/public/sw.js').catch(() => {});
+        });
+      }
+    </script>
+  </body>
+</html>

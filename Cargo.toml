@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/taskia-shared",
     "crates/taskia-server",
+    "crates/taskia-web",
 ]
 
 [workspace.package]
