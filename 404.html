@@ -1,26 +1,46 @@
 <!doctype html>
-<html lang="es">
+<html lang="es" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/taskia/pwa-icon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-    <title>Taskia — Hábitos & SLA</title>
-    
-    <!-- PWA meta tags -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
     <meta name="theme-color" content="#020617" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Taskia" />
-    <link rel="apple-touch-icon" href="/taskia/apple-touch-icon.png" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/taskia/apple-touch-icon-180x180.png" />
-    <link rel="icon" type="image/png" sizes="192x192" href="/taskia/pwa-192x192.png" />
-    <link rel="icon" type="image/png" sizes="512x512" href="/taskia/pwa-512x512.png" />
-    <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="description" content="Seguimiento de hábitos con SLAs configurables e inyección de programas" />
-    <script type="module" crossorigin src="/taskia/assets/index-DVBLLvaP.js"></script>
-    <link rel="stylesheet" crossorigin href="/taskia/assets/index-DrZ9ziQL.css">
-  <link rel="manifest" href="/taskia/manifest.webmanifest"></head>
-  <body class="bg-slate-950 text-slate-100 select-none overscroll-none">
-    <div id="root"></div>
+    <title>TASKIA — Sistema Operativo de Rendimiento &amp; Bio-Hacking (Rust WASM)</title>
+    <link rel="icon" type="image/svg+xml" href="./public/favicon.svg" />
+    <link rel="apple-touch-icon" href="./public/apple-touch-icon-180x180.png" />
+    <link rel="manifest" href="./public/manifest.webmanifest" />
+    
+    <link rel="stylesheet" href="/taskia/input-368c92cde8ba6f14.css" integrity="sha384-GqWGbzlHeb2o2BAp6Ot9h+mkgYedn/7AIA9+uCHH2qjqvvQaNbCthrFNqKI1/pdA"/>
+    
+<script type="module">
+import init, * as bindings from '/taskia/taskia-web-270396a536de147a.js';
+
+window.wasmBindings = bindings;
+
+let wasm;
+try {
+
+    wasm = await init({ module_or_path: '/taskia/taskia-web-2918c463ba141dcf_bg.wasm' });
+} catch (error) {
+    dispatchEvent(new CustomEvent("TrunkApplicationStartupFailed", {detail: {error}}));
+    throw error;
+}
+
+
+dispatchEvent(new CustomEvent("TrunkApplicationStarted", {detail: {wasm}}));
+
+</script>
+  <link rel="modulepreload" href="/taskia/taskia-web-270396a536de147a.js" crossorigin="anonymous" integrity="sha384-+phRvu8x6WZ3BH1CfyxjJVEpiIlJGJTyY6Gd0PjR6LwV/JcpcrmetYz9xpg92n8N"><link rel="preload" href="/taskia/taskia-web-2918c463ba141dcf_bg.wasm" crossorigin="anonymous" integrity="sha384-6cvA+hGfj0GB8TRidW4RcYRqAPnNZjyn/2Zs7vB85akYMM7Sp/rUPOw135YdivMz" as="fetch" type="application/wasm"></head>
+  <body class="healthy-canvas text-slate-100 antialiased">
+    <noscript>Activa JavaScript/WebAssembly para ejecutar TASKIA.</noscript>
+    <script>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./public/sw.js').catch(() => {});
+        });
+      }
+    </script>
   </body>
 </html>
