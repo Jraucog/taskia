@@ -32,7 +32,7 @@ jobs:
       - name: Build Leptos WASM PWA for /taskia/
         working-directory: crates/taskia-web
         env:
-          TASKIA_API_URL: https://taskia-mt3l.onrender.com/api
+          TASKIA_API_URL: https://taskia-1.onrender.com/api
         run: |
           trunk build --release --public-url /taskia/
           rm -f dist/.trunk-lock
