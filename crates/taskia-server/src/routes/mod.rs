@@ -22,6 +22,7 @@ pub fn build_router(state: AppState) -> Router {
     let limiter = RateLimiter::new(
         state.config.anon_rate_limit_per_min,
         state.config.auth_rate_limit_per_min,
+        state.config.jwt_secret.clone(),
     );
 
     let api_router = Router::new()

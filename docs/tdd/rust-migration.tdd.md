@@ -23,6 +23,8 @@
 | `taskia-server` RED | `a1a3aee` | `cargo test -p taskia-server` | `FAILED. 0 passed; 5 failed` (`404` on unimplemented routes) |
 | `taskia-server` GREEN | `fabb48e` | `cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace` | `ok. 57 passed; 0 failed` (48 shared + 2 unit + 7 async HTTP integration) |
 | `taskia-web` WASM Build | `af06c5b` | `cargo clippy -p taskia-web --target wasm32-unknown-unknown -- -D warnings && trunk build --release` | `0 warnings`, Tailwind CSS v4 + `wasm-bindgen` + `wasm-opt -Oz` -> `✅ success` |
+| ECC `rust-reviewer` Fixes | `d18d932` | `cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace` | Fixed 4 HIGH findings (ephemeral JWT secret, `spawn_blocking` password hashing, owner-only habit mutation, bounded rate limiter) |
+| ECC `security-reviewer` Fixes | HEAD | `cargo test --workspace && cargo llvm-cov --workspace --exclude taskia-web --summary-only --fail-under-lines 80` | `ok. 58 passed; 0 failed` (**83.32%** line cov) — Enforced `is_active` check in `AuthUser`, verified-JWT rate limiting, owner-only `share_plan`, and 128-char password bound |
 
 ## 3. Test Specification Matrix
 
@@ -44,10 +46,19 @@
 | 14 | Habits CRUD, IDOR isolation (404), owner-only share (403), `share_plan`, auto-inheritance, numeric step, metrics | `api_integration_test::habits_crud_toggle_sharing_plan_inheritance_and_metrics` | integration | PASS |
 | 15 | Strict 21-day sequential program auto-reset on missed prior day | `api_integration_test::sequential_program_auto_resets_when_previous_day_missed` | integration | PASS |
 | 16 | OpenAPI 3.1.0 schema, Swagger UI, Health check, Security headers, 429 rate limit | `api_integration_test::openapi_schema_swagger_docs_and_health_endpoints_work` + `rate_limiting_blocks_burst_traffic_with_429` | integration | PASS |
+| 17 | Deactivated user lockout (`401`), forged Bearer token rate-limit isolation, owner-only `share_plan` (`404`), password max length (`400`) | `api_integration_test::security_controls_block_deactivated_users_forged_tokens_and_plan_resharing` | integration | PASS |
 
 ## 4. Coverage Summary (`cargo llvm-cov`)
 
-Command: `cargo llvm-cov --workspace --exclude taskia-web --summary-only`
-- **Line Coverage:** **83.73%** (`4063` lines, `661` missed — exceeds ECC 80% threshold)
-- **Region Coverage:** **81.13%**
+Command: `cargo llvm-cov --workspace --exclude taskia-web --summary-only --fail-under-lines 80`
+- **Line Coverage:** **83.32%** (`4161` lines, `694` missed — passes `--fail-under-lines 80` gate)
+- **Region Coverage:** **80.82%** (`3842` regions)
 - **Known Gap:** `crates/taskia-web` compiles to `wasm32-unknown-unknown` and is verified via `cargo clippy --target wasm32-unknown-unknown -- -D warnings`, `trunk build --release`, and live full-stack E2E smoke test serving `index.html`, `manifest.webmanifest`, and `*.wasm` from `taskia-server`.
+
+## 5. ECC Multi-Agent Audit Summary
+
+| Agent | Focus | Findings Remediated | Final Status |
+|---|---|---|---|
+| `ecc-rust-reviewer` | Ownership, concurrency, clippy pedantic, unsafe, authz | Ephemeral CSPRNG fallback JWT secret, `spawn_blocking` password hashing, owner-only habit PUT/PATCH/DELETE, bounded rate limiter | **RESOLVED** |
+| `ecc-security-reviewer` | OWASP Top 10, SQLi, JWT, authz, DoS | `AuthUser` enforces `users.is_active == 1`, rate limiter verifies JWT signature before keying `auth:{user_id}`, `share_plan` restricts to `h.user_id = ?`, password bounded `6..=128` chars | **RESOLVED** |
+

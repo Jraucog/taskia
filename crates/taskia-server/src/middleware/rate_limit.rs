@@ -8,6 +8,7 @@ use axum::middleware::Next;
 use axum::response::Response;
 use sha2::{Digest, Sha256};
 
+use crate::auth::jwt::verify_token;
 use crate::error::AppError;
 
 const MAX_TRACKED_BUCKETS: usize = 10_000;
@@ -17,16 +18,18 @@ pub struct RateLimiter {
     buckets: Arc<Mutex<HashMap<String, Vec<Instant>>>>,
     anon_limit: u32,
     auth_limit: u32,
+    jwt_secret: String,
     window: Duration,
 }
 
 impl RateLimiter {
     #[must_use]
-    pub fn new(anon_limit: u32, auth_limit: u32) -> Self {
+    pub fn new(anon_limit: u32, auth_limit: u32, jwt_secret: String) -> Self {
         Self {
             buckets: Arc::new(Mutex::new(HashMap::new())),
             anon_limit,
             auth_limit,
+            jwt_secret,
             window: Duration::from_secs(60),
         }
     }
@@ -75,13 +78,13 @@ fn sha256_hex(input: &str) -> String {
     hex
 }
 
-/// Axum middleware enforcing per-key sliding-window API rate limits using hashed full tokens.
+/// Axum middleware enforcing per-key sliding-window rate limits using cryptographically verified JWT user IDs.
 pub async fn rate_limit_middleware(
     State(limiter): State<RateLimiter>,
     request: Request,
     next: Next,
 ) -> Result<Response, AppError> {
-    let bearer_token = request
+    let verified_user_id = request
         .headers()
         .get(header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
@@ -90,10 +93,11 @@ pub async fn rate_limit_middleware(
                 .or_else(|| raw.strip_prefix("bearer "))
         })
         .map(str::trim)
-        .filter(|t| t.split('.').count() == 3);
+        .and_then(|tok| verify_token(tok, "access", &limiter.jwt_secret).ok())
+        .map(|claims| claims.user_id);
 
-    let (key, is_auth) = if let Some(tok) = bearer_token {
-        (format!("auth:{}", sha256_hex(tok)), true)
+    let (key, is_auth) = if let Some(uid) = verified_user_id {
+        (format!("auth:{uid}"), true)
     } else {
         let ip = request
             .headers()

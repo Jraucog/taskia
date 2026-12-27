@@ -596,3 +596,86 @@ async fn habit_patch_delete_and_legacy_django_password_upgrade() {
         "expected automatic upgrade to Argon2id"
     );
 }
+
+#[tokio::test]
+async fn security_controls_block_deactivated_users_forged_tokens_and_plan_resharing() {
+    let mut config = ServerConfig::for_testing();
+    config.anon_rate_limit_per_min = 2;
+    let pool = init_db(&config.database_url).await.expect("init db");
+    let app = build_router(AppState {
+        pool: pool.clone(),
+        config,
+    });
+
+    // Forged Bearer header a.b.c MUST stay in anonymous bucket (2 req/min)
+    for i in 0..2 {
+        let (st, _, _) = send_json(
+            &app,
+            Method::GET,
+            "/api/health/",
+            Some(&format!("fake.jwt.{i}")),
+            None,
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK);
+    }
+    let (st_forged_limited, _, _) = send_json(
+        &app,
+        Method::GET,
+        "/api/health/",
+        Some("fake.jwt.999"),
+        None,
+    )
+    .await;
+    assert_eq!(st_forged_limited, StatusCode::TOO_MANY_REQUESTS);
+
+    // Deactivated user immediately loses API access even with valid JWT
+    let (app2, pool2) = setup_app().await;
+    let (tok_owner, _, owner_id) =
+        register_user(&app2, "sec_owner", "so@taskia.app", "StrongPass99!").await;
+    let (tok_collab, _, _) =
+        register_user(&app2, "sec_collab", "sc@taskia.app", "StrongPass99!").await;
+    let _ = register_user(&app2, "sec_third", "st@taskia.app", "StrongPass99!").await;
+
+    let (st_h, _, _) = send_json(
+        &app2,
+        Method::POST,
+        "/api/habits/",
+        Some(&tok_owner),
+        Some(json!({ "title": "[Privado] Item 1" })),
+    )
+    .await;
+    assert_eq!(st_h, StatusCode::CREATED);
+
+    let (share_status, _, _) = send_json(
+        &app2,
+        Method::POST,
+        "/api/habits/share_plan/",
+        Some(&tok_owner),
+        Some(json!({ "plan_name": "Privado", "username": "sec_collab", "action": "add" })),
+    )
+    .await;
+    assert_eq!(share_status, StatusCode::OK);
+
+    // Collaborator cannot re-share owner's plan to third party
+    let (st_esc, _, _) = send_json(
+        &app2,
+        Method::POST,
+        "/api/habits/share_plan/",
+        Some(&tok_collab),
+        Some(json!({ "plan_name": "Privado", "username": "sec_third", "action": "add" })),
+    )
+    .await;
+    assert_eq!(st_esc, StatusCode::NOT_FOUND);
+
+    // Deactivate owner -> existing JWT rejected with 401
+    sqlx::query("UPDATE users SET is_active = 0 WHERE id = ?")
+        .bind(owner_id)
+        .execute(&pool2)
+        .await
+        .unwrap();
+
+    let (st_deact, _, _) =
+        send_json(&app2, Method::GET, "/api/auth/me/", Some(&tok_owner), None).await;
+    assert_eq!(st_deact, StatusCode::UNAUTHORIZED);
+}

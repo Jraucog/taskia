@@ -14,11 +14,11 @@ const COMMON_PASSWORDS: [&str; 12] = [
     "baseball", "football", "iloveyou", "admin123",
 ];
 
-/// Validates password complexity (min 6 chars, not entirely numeric, not a common password).
+/// Validates password complexity (6..=128 chars, not entirely numeric, not a common password).
 pub fn validate_password_strength(password: &str) -> Result<(), AppError> {
-    if password.len() < 6 {
+    if password.len() < 6 || password.len() > 128 {
         return Err(AppError::BadRequest(
-            "La contraseña debe tener al menos 6 caracteres.".to_owned(),
+            "La contraseña debe tener entre 6 y 128 caracteres.".to_owned(),
         ));
     }
     if password.chars().all(|c| c.is_ascii_digit()) {

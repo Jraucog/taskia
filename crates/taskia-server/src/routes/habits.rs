@@ -761,10 +761,9 @@ pub async fn share_plan(
          LEFT JOIN program_enrollments pe ON pe.id = h.enrollment_id \
          LEFT JOIN programs p ON p.id = pe.program_id \
          WHERE h.active = 1 \
-           AND (h.user_id = ? OR EXISTS (SELECT 1 FROM habit_shared_with s WHERE s.habit_id = h.id AND s.user_id = ?)) \
+           AND h.user_id = ? \
            AND (h.title LIKE ? OR p.title = ?)",
     )
-    .bind(auth.id)
     .bind(auth.id)
     .bind(&prefix)
     .bind(plan_name)
