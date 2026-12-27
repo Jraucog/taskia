@@ -58,3 +58,11 @@ yarn-error.log*
 .idea/
 .DS_Store
 Thumbs.db
+
+# Rust / Cargo / Trunk
+/target
+**/target/
+crates/taskia-web/dist/
+lcov.info
+*.profraw
+
