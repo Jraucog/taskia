@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::dto::HabitDto;
@@ -152,35 +154,280 @@ pub const ZEN_AFFIRMATIONS: [&str; 26] = [
     "Calma profunda, ejecución precisa",
 ];
 
+pub const ANSWER_OPTIONS_ES: [(u8, &str); 4] = [
+    (0, "Nunca o casi nunca"),
+    (1, "Varios días"),
+    (2, "Más de la mitad de los días"),
+    (3, "Casi todos los días"),
+];
+
 /// Returns the GAD-7 (7 questions) or Burnout (5 questions) questionnaire.
 #[must_use]
-pub fn questions_for(_kind: AssessmentKind) -> Vec<AssessmentQuestion> {
-    todo!("implement questions_for")
+pub fn questions_for(kind: AssessmentKind) -> Vec<AssessmentQuestion> {
+    match kind {
+        AssessmentKind::AnxietyGad7 => vec![
+            AssessmentQuestion {
+                id: 1,
+                text: "Sentirse nervioso/a, ansioso/a o con los nervios de punta".to_owned(),
+                dimension: AnxietyDimension::StressReactivity,
+                explanation: "Mide hiperactivación del sistema simpático.".to_owned(),
+            },
+            AssessmentQuestion {
+                id: 2,
+                text: "No poder dejar de preocuparse o controlar la preocupación".to_owned(),
+                dimension: AnxietyDimension::Cognitive,
+                explanation: "Evalúa rumia mental persistente.".to_owned(),
+            },
+            AssessmentQuestion {
+                id: 3,
+                text: "Preocuparse demasiado por diferentes cosas a la vez".to_owned(),
+                dimension: AnxietyDimension::Cognitive,
+                explanation: "Mide sobrecarga cognitiva y dispersión.".to_owned(),
+            },
+            AssessmentQuestion {
+                id: 4,
+                text: "Dificultad para relajarse física o mentalmente".to_owned(),
+                dimension: AnxietyDimension::Somatic,
+                explanation: "Indica tono vagal bajo y tensión muscular sostenida.".to_owned(),
+            },
+            AssessmentQuestion {
+                id: 5,
+                text: "Estar tan inquieto/a que resulta difícil permanecer tranquilo/a".to_owned(),
+                dimension: AnxietyDimension::Somatic,
+                explanation: "Evalúa activación somática y agitación motora.".to_owned(),
+            },
+            AssessmentQuestion {
+                id: 6,
+                text: "Enfadarse o irritarse con facilidad".to_owned(),
+                dimension: AnxietyDimension::StressReactivity,
+                explanation: "Refleja fatiga de corteza prefrontal ante estrés acumulado."
+                    .to_owned(),
+            },
+            AssessmentQuestion {
+                id: 7,
+                text: "Sentir miedo, como si algo terrible pudiera suceder".to_owned(),
+                dimension: AnxietyDimension::Cognitive,
+                explanation: "Mide anticipación catastrófica.".to_owned(),
+            },
+        ],
+        AssessmentKind::MentalBurnout => vec![
+            AssessmentQuestion {
+                id: 101,
+                text: "Despertar ya con sensación de agotamiento físico o mental".to_owned(),
+                dimension: AnxietyDimension::Somatic,
+                explanation: "Señal clásica de deuda de recuperación profunda.".to_owned(),
+            },
+            AssessmentQuestion {
+                id: 102,
+                text: "Sentir niebla mental o dificultad para concentrarse en bloques profundos"
+                    .to_owned(),
+                dimension: AnxietyDimension::Cognitive,
+                explanation: "Evalúa saturación de memoria de trabajo.".to_owned(),
+            },
+            AssessmentQuestion {
+                id: 103,
+                text: "Procrastinar tareas simples por sensación de saturación".to_owned(),
+                dimension: AnxietyDimension::Cognitive,
+                explanation: "Mecanismo de defensa ante sobrecarga ejecutiva.".to_owned(),
+            },
+            AssessmentQuestion {
+                id: 104,
+                text: "Reaccionar con cinismo o desconexión ante metas que antes motivaban"
+                    .to_owned(),
+                dimension: AnxietyDimension::StressReactivity,
+                explanation: "Indicador temprano de agotamiento dopamínico.".to_owned(),
+            },
+            AssessmentQuestion {
+                id: 105,
+                text: "Sentir presión constante por producir incluso en tiempo de descanso"
+                    .to_owned(),
+                dimension: AnxietyDimension::StressReactivity,
+                explanation: "Mide hipervigilancia de rendimiento.".to_owned(),
+            },
+        ],
+    }
 }
 
 /// Evaluates an anxiety or burnout assessment from answer values (`0..=3`).
 #[must_use]
 pub fn evaluate_assessment(
-    _kind: AssessmentKind,
-    _answers: &[u8],
-    _date_iso: &str,
-    _id: &str,
+    kind: AssessmentKind,
+    answers: &[u8],
+    date_iso: &str,
+    id: &str,
 ) -> AssessmentResult {
-    todo!("implement evaluate_assessment")
+    let questions = questions_for(kind);
+    let max_score = u32::try_from(questions.len()).unwrap_or(1) * 3;
+    let mut raw_score: u32 = 0;
+
+    let mut cog_sum: u32 = 0;
+    let mut cog_max: u32 = 0;
+    let mut som_sum: u32 = 0;
+    let mut som_max: u32 = 0;
+    let mut str_sum: u32 = 0;
+    let mut str_max: u32 = 0;
+
+    for (idx, q) in questions.iter().enumerate() {
+        let val = u32::from(answers.get(idx).copied().unwrap_or(0).min(3));
+        raw_score += val;
+        match q.dimension {
+            AnxietyDimension::Cognitive => {
+                cog_sum += val;
+                cog_max += 3;
+            }
+            AnxietyDimension::Somatic => {
+                som_sum += val;
+                som_max += 3;
+            }
+            AnxietyDimension::StressReactivity => {
+                str_sum += val;
+                str_max += 3;
+            }
+        }
+    }
+
+    let normalized_score = ((f64::from(raw_score) / f64::from(max_score.max(1))) * 100.0)
+        .clamp(0.0, 100.0)
+        .round() as u8;
+
+    let severity = match kind {
+        AssessmentKind::AnxietyGad7 => match raw_score {
+            0..=4 => SeverityLevel::Minimal,
+            5..=9 => SeverityLevel::Mild,
+            10..=14 => SeverityLevel::Moderate,
+            _ => SeverityLevel::Severe,
+        },
+        AssessmentKind::MentalBurnout => match normalized_score {
+            0..=25 => SeverityLevel::Minimal,
+            26..=50 => SeverityLevel::Mild,
+            51..=75 => SeverityLevel::Moderate,
+            _ => SeverityLevel::Severe,
+        },
+    };
+
+    let dim_pct = |sum: u32, max: u32| -> u8 {
+        if max == 0 {
+            return 0;
+        }
+        ((f64::from(sum) / f64::from(max)) * 100.0)
+            .clamp(0.0, 100.0)
+            .round() as u8
+    };
+
+    let cognitive_percent = dim_pct(cog_sum, cog_max);
+    let somatic_percent = dim_pct(som_sum, som_max);
+    let stress_percent = dim_pct(str_sum, str_max);
+
+    let mut recommendations = Vec::new();
+    if cognitive_percent >= 50 {
+        recommendations.push(
+            "Interrumpe la rumia con 3 min de Zen Bubble Pop o descarga mental en papel."
+                .to_owned(),
+        );
+    }
+    if somatic_percent >= 50 {
+        recommendations.push(
+            "Activa el nervio vago con Suspiro Fisiológico (2 inhalaciones + exhalación larga) y Grounding 5-4-3-2-1."
+                .to_owned(),
+        );
+    }
+    if stress_percent >= 50 {
+        recommendations.push(
+            "Activa Modo Escudo hoy: reduce el día a 1 tarea esencial de 5 min y corta pantallas 45 min antes de dormir."
+                .to_owned(),
+        );
+    }
+    if recommendations.is_empty() {
+        recommendations.push(
+            "Estado basal regulado: mantén tu respiración preventiva diaria y tu piso SLA de 85%."
+                .to_owned(),
+        );
+    }
+
+    AssessmentResult {
+        id: id.to_owned(),
+        kind,
+        date: date_iso.to_owned(),
+        raw_score,
+        max_score,
+        normalized_score,
+        severity,
+        cognitive_percent,
+        somatic_percent,
+        stress_percent,
+        recommendations,
+    }
 }
 
 /// Computes cross-correlation between daily anxiety logs and 7-day habit SLA history.
 #[must_use]
 pub fn compute_sla_anxiety_correlation(
-    _logs: &[DailyAnxietyLog],
-    _habits: &[HabitDto],
+    logs: &[DailyAnxietyLog],
+    habits: &[HabitDto],
 ) -> AnxietyCorrelation {
-    todo!("implement compute_sla_anxiety_correlation")
+    let mut per_day_counts: HashMap<&str, (usize, usize)> = HashMap::new();
+    for habit in habits {
+        for day in &habit.compliance_summary.history {
+            let entry = per_day_counts.entry(day.date.as_str()).or_insert((0, 0));
+            if day.scheduled {
+                entry.1 += 1;
+            }
+            if day.completed {
+                entry.0 += 1;
+            }
+        }
+    }
+
+    let mut high_sla_scores = Vec::new();
+    let mut low_sla_scores = Vec::new();
+
+    for log in logs {
+        if let Some(&(completed, scheduled)) = per_day_counts.get(log.date.as_str())
+            && scheduled > 0
+        {
+            let rate = (completed as f64 / scheduled as f64) * 100.0;
+            if rate >= 60.0 {
+                high_sla_scores.push(f64::from(log.score));
+            } else {
+                low_sla_scores.push(f64::from(log.score));
+            }
+        }
+    }
+
+    let sample_days = high_sla_scores.len() + low_sla_scores.len();
+    let avg = |vals: &[f64]| -> Option<f64> {
+        if vals.is_empty() {
+            None
+        } else {
+            let mean = vals.iter().sum::<f64>() / vals.len() as f64;
+            Some((mean * 10.0).round() / 10.0)
+        }
+    };
+
+    let high_sla_avg_anxiety = avg(&high_sla_scores);
+    let low_sla_avg_anxiety = avg(&low_sla_scores);
+
+    let relief_percent = match (high_sla_avg_anxiety, low_sla_avg_anxiety) {
+        (Some(high), Some(low)) if low > 0.0 && high < low => {
+            Some((((low - high) / low) * 100.0).round() as i32)
+        }
+        _ => None,
+    };
+
+    AnxietyCorrelation {
+        has_enough_data: high_sla_avg_anxiety.is_some() && low_sla_avg_anxiety.is_some(),
+        high_sla_avg_anxiety,
+        low_sla_avg_anxiety,
+        relief_percent,
+        sample_days,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::{FrequencyType, HabitType};
+    use crate::dto::{ComplianceSummaryDto, DayHistoryDto};
     use rstest::rstest;
 
     #[test]
@@ -215,6 +462,76 @@ mod tests {
         );
         assert_eq!(res.severity, SeverityLevel::Severe);
         assert_eq!(res.normalized_score, 100);
-        assert!(!res.recommendations.is_empty());
+        assert_eq!(res.recommendations.len(), 3);
+    }
+
+    #[test]
+    fn correlation_detects_anxiety_relief_on_high_sla_days() {
+        let habit = HabitDto {
+            id: 1,
+            user: 1,
+            owner_username: "demo".to_owned(),
+            enrollment: None,
+            title: "Cardio".to_owned(),
+            description: String::new(),
+            habit_type: HabitType::Boolean,
+            target_value: 1.0,
+            unit: String::new(),
+            estimated_minutes: 20,
+            reminder_time: None,
+            frequency_type: FrequencyType::Daily,
+            days_of_week: "0,1,2,3,4,5,6".to_owned(),
+            day_offset: None,
+            weekly_target: 7,
+            sla_target_percent: 85,
+            active: true,
+            created_at: String::new(),
+            today_log: None,
+            compliance_summary: ComplianceSummaryDto {
+                completed_last_7_days: 1,
+                scheduled_last_7_days: 2,
+                rate_percent: 50.0,
+                meets_sla: false,
+                history: vec![
+                    DayHistoryDto {
+                        date: "2026-12-26".to_owned(),
+                        day_name: "Sat".to_owned(),
+                        completed: true,
+                        scheduled: true,
+                        value: 1.0,
+                    },
+                    DayHistoryDto {
+                        date: "2026-12-27".to_owned(),
+                        day_name: "Sun".to_owned(),
+                        completed: false,
+                        scheduled: true,
+                        value: 0.0,
+                    },
+                ],
+            },
+            is_scheduled_today: true,
+            shared_with_usernames: vec![],
+            is_shared: false,
+            reset_on_miss: false,
+        };
+        let logs = vec![
+            DailyAnxietyLog {
+                date: "2026-12-26".to_owned(),
+                score: 3,
+                symptoms: vec![],
+                trigger: String::new(),
+                notes: String::new(),
+            },
+            DailyAnxietyLog {
+                date: "2026-12-27".to_owned(),
+                score: 6,
+                symptoms: vec![],
+                trigger: String::new(),
+                notes: String::new(),
+            },
+        ];
+        let corr = compute_sla_anxiety_correlation(&logs, &[habit]);
+        assert!(corr.has_enough_data);
+        assert_eq!(corr.relief_percent, Some(50));
     }
 }

@@ -1,7 +1,8 @@
-use chrono::NaiveDate;
+use chrono::{Datelike, Duration, NaiveDate};
+use unicode_normalization::UnicodeNormalization;
 
 use crate::domain::{FrequencyType, HabitType};
-use crate::dto::{ComplianceSummaryDto, HabitDto, StreakData};
+use crate::dto::{ComplianceSummaryDto, DayHistoryDto, HabitDto, HabitLogDto, StreakData};
 
 /// Minimal scheduling metadata needed to determine whether a habit is scheduled on a date.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,84 +30,288 @@ pub struct ToggleOutcome {
 
 /// Determines whether a habit is scheduled on `target_date`.
 #[must_use]
-pub fn is_scheduled_on(_spec: &ScheduleSpec, _target_date: NaiveDate) -> bool {
-    todo!("implement is_scheduled_on")
+pub fn is_scheduled_on(spec: &ScheduleSpec, target_date: NaiveDate) -> bool {
+    // 1. Sequential program habits linked to an enrollment with a relative day_offset
+    if let (Some(start_date), Some(offset)) = (spec.enrollment_start_date, spec.day_offset) {
+        let prog_day = (target_date - start_date).num_days();
+        return prog_day == i64::from(offset);
+    }
+
+    // 2. Specific days of the week (0=Monday .. 6=Sunday)
+    match spec.frequency_type {
+        FrequencyType::SpecificDays => {
+            let weekday = target_date.weekday().num_days_from_monday();
+            spec.days_of_week
+                .split(',')
+                .map(str::trim)
+                .filter(|token| !token.is_empty())
+                .filter_map(|token| token.parse::<u32>().ok())
+                .any(|day| day == weekday)
+        }
+        FrequencyType::Daily | FrequencyType::WeeklyQuota => true,
+    }
 }
 
 /// Computes the 7-day rolling SLA compliance summary ending on `today` (inclusive).
 #[must_use]
 pub fn calculate_compliance_summary(
-    _spec: &ScheduleSpec,
-    _logs: &[LogPoint],
-    _sla_target_percent: i32,
-    _today: NaiveDate,
+    spec: &ScheduleSpec,
+    logs: &[LogPoint],
+    sla_target_percent: i32,
+    today: NaiveDate,
 ) -> ComplianceSummaryDto {
-    todo!("implement calculate_compliance_summary")
+    let mut completed_last_7_days = 0usize;
+    let mut scheduled_last_7_days = 0usize;
+    let mut history = Vec::with_capacity(7);
+
+    for offset in (0..7).rev() {
+        let day = today - Duration::days(offset);
+        let log = logs.iter().find(|entry| entry.date == day);
+        let completed = log.is_some_and(|entry| entry.completed);
+        let value = log.map_or(0.0, |entry| entry.value);
+        let scheduled = is_scheduled_on(spec, day);
+
+        if completed {
+            completed_last_7_days += 1;
+        }
+        if scheduled {
+            scheduled_last_7_days += 1;
+        }
+
+        history.push(DayHistoryDto {
+            date: day.format("%Y-%m-%d").to_string(),
+            day_name: day.format("%a").to_string(),
+            completed,
+            scheduled,
+            value,
+        });
+    }
+
+    let denominator = scheduled_last_7_days.max(1) as f64;
+    let raw_rate = ((completed_last_7_days as f64) / denominator) * 100.0;
+    let rate_percent = ((raw_rate * 10.0).round() / 10.0).min(100.0);
+    let meets_sla = rate_percent >= f64::from(sla_target_percent);
+
+    ComplianceSummaryDto {
+        completed_last_7_days,
+        scheduled_last_7_days,
+        rate_percent,
+        meets_sla,
+        history,
+    }
 }
 
 /// Computes log value and completion status for toggle, step, or explicit value updates.
 #[must_use]
 pub fn compute_toggle_outcome(
-    _habit_type: HabitType,
-    _target_value: f64,
-    _current_value: f64,
-    _current_completed: bool,
-    _step: Option<f64>,
-    _explicit_value: Option<f64>,
+    habit_type: HabitType,
+    target_value: f64,
+    current_value: f64,
+    current_completed: bool,
+    step: Option<f64>,
+    explicit_value: Option<f64>,
 ) -> ToggleOutcome {
-    todo!("implement compute_toggle_outcome")
+    let (value, raw_completed) = if let Some(delta) = step {
+        let next_val = (((current_value + delta) * 10.0).round() / 10.0).max(0.0);
+        (next_val, next_val >= target_value)
+    } else if let Some(val) = explicit_value {
+        let clamped = val.max(0.0);
+        (clamped, clamped >= target_value)
+    } else {
+        let next_completed = !current_completed;
+        let next_val = if next_completed { target_value } else { 0.0 };
+        (next_val, next_completed)
+    };
+
+    let completed = match habit_type {
+        HabitType::Boolean => raw_completed || value >= 1.0,
+        HabitType::Numeric => value >= target_value,
+    };
+
+    ToggleOutcome { value, completed }
 }
 
 /// Checks if a sequential program enrollment missed any prior day before `today`.
 #[must_use]
 pub fn should_reset_sequential_enrollment(
-    _start_date: NaiveDate,
-    _today: NaiveDate,
-    _day_offsets_with_completion: &[(i32, NaiveDate, bool)],
+    start_date: NaiveDate,
+    today: NaiveDate,
+    day_offsets_with_completion: &[(i32, NaiveDate, bool)],
 ) -> bool {
-    todo!("implement should_reset_sequential_enrollment")
+    let current_prog_day = (today - start_date).num_days();
+    if current_prog_day <= 0 {
+        return false;
+    }
+
+    for day_idx in 0..current_prog_day {
+        let expected_date = start_date + Duration::days(day_idx);
+        let expected_offset = i32::try_from(day_idx).unwrap_or(i32::MAX);
+        if let Some((_, _, completed)) = day_offsets_with_completion
+            .iter()
+            .find(|(offset, date, _)| *offset == expected_offset && *date == expected_date)
+            && !*completed
+        {
+            return true;
+        }
+    }
+    false
 }
 
 /// Extracts `[Plan Name]` prefix from a habit title, if present.
 #[must_use]
-pub fn extract_plan_name(_title: &str) -> Option<&str> {
-    todo!("implement extract_plan_name")
+pub fn extract_plan_name(title: &str) -> Option<&str> {
+    let rest = title.strip_prefix('[')?;
+    let end_idx = rest.find(']')?;
+    let plan = rest[..end_idx].trim();
+    if plan.is_empty() { None } else { Some(plan) }
 }
 
 /// Strips leading `[Plan Name] ` prefix from a habit title.
 #[must_use]
-pub fn clean_habit_title(_title: &str) -> &str {
-    todo!("implement clean_habit_title")
+pub fn clean_habit_title(title: &str) -> &str {
+    if let Some(rest) = title.strip_prefix('[')
+        && let Some(end_idx) = rest.find(']')
+    {
+        return rest[end_idx + 1..].trim_start();
+    }
+    title
 }
 
 /// Normalizes text for accent-insensitive, case-insensitive search.
 #[must_use]
-pub fn normalize_search_text(_input: &str) -> String {
-    todo!("implement normalize_search_text")
+pub fn normalize_search_text(input: &str) -> String {
+    input
+        .trim()
+        .nfd()
+        .filter(|ch| !('\u{0300}'..='\u{036F}').contains(ch))
+        .flat_map(char::to_lowercase)
+        .collect()
 }
 
 /// Updates streak data when daily completion percentage meets threshold (>= 80%).
 #[must_use]
 pub fn update_streak_if_qualified(
-    _current: StreakData,
-    _last_streak_date: Option<NaiveDate>,
-    _today: NaiveDate,
-    _completed_today: usize,
-    _total_today: usize,
+    current: StreakData,
+    last_streak_date: Option<NaiveDate>,
+    today: NaiveDate,
+    completed_today: usize,
+    total_today: usize,
 ) -> (StreakData, Option<NaiveDate>) {
-    todo!("implement update_streak_if_qualified")
+    if total_today == 0 || last_streak_date == Some(today) {
+        return (current, last_streak_date);
+    }
+
+    let pct = (completed_today as f64 / total_today as f64) * 100.0;
+    if pct >= 80.0 {
+        let next_current = current.current.saturating_add(1);
+        let next_best = current.best.max(next_current);
+        (
+            StreakData {
+                current: next_current,
+                best: next_best,
+            },
+            Some(today),
+        )
+    } else {
+        (current, last_streak_date)
+    }
 }
 
 /// Optimistically toggles a habit's local state for offline-first UI updates.
 #[must_use]
-pub fn apply_local_toggle(_habit: &HabitDto, _today_iso: &str) -> HabitDto {
-    todo!("implement apply_local_toggle")
+pub fn apply_local_toggle(habit: &HabitDto, today_iso: &str) -> HabitDto {
+    let mut updated = habit.clone();
+    let was_completed = updated.today_log.as_ref().is_some_and(|log| log.completed);
+    let next_completed = !was_completed;
+    let next_value = if next_completed {
+        updated.target_value
+    } else {
+        0.0
+    };
+
+    updated.today_log = Some(HabitLogDto {
+        id: updated.today_log.as_ref().map_or(0, |l| l.id),
+        habit: updated.id,
+        date: today_iso.to_owned(),
+        value: next_value,
+        completed: next_completed,
+        is_in_sla: next_completed,
+        notes: updated
+            .today_log
+            .as_ref()
+            .map_or_else(String::new, |l| l.notes.clone()),
+    });
+
+    let delta = if next_completed { 14.2 } else { -14.2 };
+    let next_rate = (updated.compliance_summary.rate_percent + delta)
+        .clamp(0.0, 100.0)
+        .round();
+    updated.compliance_summary.rate_percent = next_rate;
+    let target = if updated.sla_target_percent > 0 {
+        updated.sla_target_percent
+    } else {
+        85
+    };
+    updated.compliance_summary.meets_sla = next_rate >= f64::from(target);
+    if next_completed {
+        updated.compliance_summary.completed_last_7_days =
+            (updated.compliance_summary.completed_last_7_days + 1).min(7);
+    } else {
+        updated.compliance_summary.completed_last_7_days = updated
+            .compliance_summary
+            .completed_last_7_days
+            .saturating_sub(1);
+    }
+
+    updated
 }
 
 /// Optimistically steps a numeric habit's local value for offline-first UI updates.
 #[must_use]
-pub fn apply_local_series_step(_habit: &HabitDto, _step_delta: f64, _today_iso: &str) -> HabitDto {
-    todo!("implement apply_local_series_step")
+pub fn apply_local_series_step(habit: &HabitDto, step_delta: f64, today_iso: &str) -> HabitDto {
+    let mut updated = habit.clone();
+    let current_val = updated.today_log.as_ref().map_or(0.0, |log| log.value);
+    let was_completed = updated.today_log.as_ref().is_some_and(|log| log.completed);
+    let next_value = (((current_val + step_delta) * 10.0).round() / 10.0).max(0.0);
+    let next_completed = next_value >= updated.target_value;
+
+    updated.today_log = Some(HabitLogDto {
+        id: updated.today_log.as_ref().map_or(0, |l| l.id),
+        habit: updated.id,
+        date: today_iso.to_owned(),
+        value: next_value,
+        completed: next_completed,
+        is_in_sla: next_completed,
+        notes: updated
+            .today_log
+            .as_ref()
+            .map_or_else(String::new, |l| l.notes.clone()),
+    });
+
+    if next_completed != was_completed {
+        let delta = if next_completed { 14.2 } else { -14.2 };
+        let next_rate = (updated.compliance_summary.rate_percent + delta)
+            .clamp(0.0, 100.0)
+            .round();
+        updated.compliance_summary.rate_percent = next_rate;
+        let target = if updated.sla_target_percent > 0 {
+            updated.sla_target_percent
+        } else {
+            85
+        };
+        updated.compliance_summary.meets_sla = next_rate >= f64::from(target);
+        if next_completed {
+            updated.compliance_summary.completed_last_7_days =
+                (updated.compliance_summary.completed_last_7_days + 1).min(7);
+        } else {
+            updated.compliance_summary.completed_last_7_days = updated
+                .compliance_summary
+                .completed_last_7_days
+                .saturating_sub(1);
+        }
+    }
+
+    updated
 }
 
 #[cfg(test)]
@@ -131,10 +336,10 @@ mod tests {
     }
 
     #[rstest]
-    #[case("0,2,4", d(2026, 12, 21), true)] // Monday (0)
-    #[case("0,2,4", d(2026, 12, 22), false)] // Tuesday (1)
-    #[case("0,2,4", d(2026, 12, 23), true)] // Wednesday (2)
-    #[case("5,6", d(2026, 12, 27), true)] // Sunday (6)
+    #[case("0,2,4", d(2026, 12, 21), true)]
+    #[case("0,2,4", d(2026, 12, 22), false)]
+    #[case("0,2,4", d(2026, 12, 23), true)]
+    #[case("5,6", d(2026, 12, 27), true)]
     fn specific_days_scheduling(
         #[case] days: &str,
         #[case] date: NaiveDate,
@@ -172,12 +377,36 @@ mod tests {
             day_offset: None,
         };
         let logs = vec![
-            LogPoint { date: d(2026, 12, 27), value: 1.0, completed: true },
-            LogPoint { date: d(2026, 12, 26), value: 1.0, completed: true },
-            LogPoint { date: d(2026, 12, 25), value: 1.0, completed: true },
-            LogPoint { date: d(2026, 12, 24), value: 1.0, completed: true },
-            LogPoint { date: d(2026, 12, 23), value: 1.0, completed: true },
-            LogPoint { date: d(2026, 12, 22), value: 1.0, completed: true },
+            LogPoint {
+                date: d(2026, 12, 27),
+                value: 1.0,
+                completed: true,
+            },
+            LogPoint {
+                date: d(2026, 12, 26),
+                value: 1.0,
+                completed: true,
+            },
+            LogPoint {
+                date: d(2026, 12, 25),
+                value: 1.0,
+                completed: true,
+            },
+            LogPoint {
+                date: d(2026, 12, 24),
+                value: 1.0,
+                completed: true,
+            },
+            LogPoint {
+                date: d(2026, 12, 23),
+                value: 1.0,
+                completed: true,
+            },
+            LogPoint {
+                date: d(2026, 12, 22),
+                value: 1.0,
+                completed: true,
+            },
         ];
         let summary = calculate_compliance_summary(&spec, &logs, 85, today);
         assert_eq!(summary.completed_last_7_days, 6);
@@ -256,14 +485,77 @@ mod tests {
     #[test]
     fn streak_increments_once_per_day_when_80_percent_reached() {
         let today = d(2026, 12, 27);
-        let (s1, d1) = update_streak_if_qualified(StreakData { current: 2, best: 2 }, None, today, 4, 5);
-        assert_eq!(s1, StreakData { current: 3, best: 3 });
+        let (s1, d1) = update_streak_if_qualified(
+            StreakData {
+                current: 2,
+                best: 2,
+            },
+            None,
+            today,
+            4,
+            5,
+        );
+        assert_eq!(
+            s1,
+            StreakData {
+                current: 3,
+                best: 3
+            }
+        );
         assert_eq!(d1, Some(today));
 
-        // Same day should not double-increment
         let (s2, d2) = update_streak_if_qualified(s1, d1, today, 5, 5);
-        assert_eq!(s2, StreakData { current: 3, best: 3 });
+        assert_eq!(
+            s2,
+            StreakData {
+                current: 3,
+                best: 3
+            }
+        );
         assert_eq!(d2, Some(today));
+    }
+
+    #[test]
+    fn local_toggle_and_series_step_update_state_immutably() {
+        let habit = HabitDto {
+            id: 7,
+            user: 1,
+            owner_username: "demo".to_owned(),
+            enrollment: None,
+            title: "TRX".to_owned(),
+            description: String::new(),
+            habit_type: HabitType::Numeric,
+            target_value: 3.0,
+            unit: "series".to_owned(),
+            estimated_minutes: 10,
+            reminder_time: None,
+            frequency_type: FrequencyType::Daily,
+            days_of_week: "0,1,2,3,4,5,6".to_owned(),
+            day_offset: None,
+            weekly_target: 7,
+            sla_target_percent: 85,
+            active: true,
+            created_at: String::new(),
+            today_log: None,
+            compliance_summary: ComplianceSummaryDto {
+                completed_last_7_days: 5,
+                scheduled_last_7_days: 7,
+                rate_percent: 71.0,
+                meets_sla: false,
+                history: vec![],
+            },
+            is_scheduled_today: true,
+            shared_with_usernames: vec![],
+            is_shared: false,
+            reset_on_miss: false,
+        };
+        let toggled = apply_local_toggle(&habit, "2026-12-27");
+        assert!(toggled.today_log.as_ref().is_some_and(|l| l.completed));
+        assert!(toggled.compliance_summary.meets_sla);
+
+        let stepped = apply_local_series_step(&habit, 3.0, "2026-12-27");
+        assert!(stepped.today_log.as_ref().is_some_and(|l| l.completed));
+        assert_eq!(stepped.compliance_summary.completed_last_7_days, 6);
     }
 
     proptest! {
