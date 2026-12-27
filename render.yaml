@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: taskia
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health/
+    envVars:
+      - key: TASKIA_HOST
+        value: "0.0.0.0"
+      - key: DATABASE_URL
+        value: "sqlite:///app/data/taskia.db?mode=rwc"
+      - key: TASKIA_JWT_SECRET
+        generateValue: true
+      - key: RUST_LOG
+        value: "taskia_server=info,tower_http=info"

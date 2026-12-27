@@ -31,12 +31,14 @@ impl ServerConfig {
     pub fn from_env() -> Self {
         let host = std::env::var("TASKIA_HOST").unwrap_or_else(|_| "0.0.0.0".to_owned());
         let port = std::env::var("TASKIA_PORT")
+            .or_else(|_| std::env::var("PORT"))
             .ok()
             .and_then(|p| p.parse::<u16>().ok())
             .unwrap_or(8000);
         let database_url = std::env::var("DATABASE_URL")
             .unwrap_or_else(|_| "sqlite://data/taskia.db?mode=rwc".to_owned());
         let jwt_secret = std::env::var("TASKIA_JWT_SECRET")
+            .or_else(|_| std::env::var("JWT_SECRET"))
             .or_else(|_| std::env::var("DJANGO_SECRET_KEY"))
             .ok()
             .filter(|s| s.len() >= 32)

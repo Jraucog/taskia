@@ -25,13 +25,24 @@ impl std::fmt::Display for ApiError {
     }
 }
 
-/// Resolves `/api` dynamically for same-origin Rust hosting or local dev proxy.
+/// Resolves the API base URL: compile-time `TASKIA_API_URL`, Render production URL when served from GitHub Pages, or same-origin `/api`.
 #[must_use]
 pub fn api_base() -> String {
-    if let Some(win) = web_sys::window()
-        && let Ok(origin) = win.location().origin()
-    {
-        return format!("{origin}/api");
+    if let Some(configured) = option_env!("TASKIA_API_URL") {
+        let trimmed = configured.trim().trim_end_matches('/');
+        if !trimmed.is_empty() {
+            return trimmed.to_owned();
+        }
+    }
+    if let Some(win) = web_sys::window() {
+        if let Ok(hostname) = win.location().hostname()
+            && hostname.ends_with(".github.io")
+        {
+            return "https://taskia-mt3l.onrender.com/api".to_owned();
+        }
+        if let Ok(origin) = win.location().origin() {
+            return format!("{origin}/api");
+        }
     }
     "/api".to_owned()
 }

@@ -1,0 +1,49 @@
+name: Deploy Taskia WASM to GitHub Pages
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable + wasm32 target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install Trunk v0.22.3
+        run: |
+          curl -fsSL "https://github.com/trunk-rs/trunk/releases/download/v0.22.3/trunk-x86_64-unknown-linux-gnu.tar.gz" \
+            | tar -xz -C "${HOME}/.cargo/bin"
+          trunk --version
+
+      - name: Build Leptos WASM PWA for /taskia/
+        working-directory: crates/taskia-web
+        env:
+          TASKIA_API_URL: https://taskia-mt3l.onrender.com/api
+        run: |
+          trunk build --release --public-url /taskia/
+          rm -f dist/.trunk-lock
+          cp dist/index.html dist/404.html
+          touch dist/.nojekyll
+
+      - name: Deploy to gh-pages branch
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: crates/taskia-web/dist
+          publish_branch: gh-pages
+          force_orphan: false
+          commit_message: "chore(pages): deploy Rust WASM PWA to GitHub Pages"
