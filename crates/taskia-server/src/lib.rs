@@ -1,30 +1,21 @@
-use axum::Router;
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
+
 use sqlx::SqlitePool;
 
+pub mod auth;
 pub mod config;
+pub mod db;
 pub mod error;
+pub mod middleware;
+pub mod routes;
 
-use crate::config::ServerConfig;
+pub use crate::config::ServerConfig;
+pub use crate::db::{import_legacy_django_db, init_db, seed_default_data};
+pub use crate::routes::build_router;
 
+/// Shared application state injected into Axum handlers.
 #[derive(Debug, Clone)]
 pub struct AppState {
     pub pool: SqlitePool,
     pub config: ServerConfig,
-}
-
-/// Initializes an SQLite pool and runs embedded schema migrations.
-pub async fn init_db(database_url: &str) -> Result<SqlitePool, sqlx::Error> {
-    let pool = SqlitePool::connect(database_url).await?;
-    sqlx::migrate!("./migrations").run(&pool).await?;
-    Ok(pool)
-}
-
-/// Seeds official coaches and programs (stubbed for RED TDD phase).
-pub async fn seed_default_data(_pool: &SqlitePool) -> Result<(), sqlx::Error> {
-    Ok(())
-}
-
-/// Builds the full Taskia HTTP router (stubbed for RED TDD phase).
-pub fn build_router(_state: AppState) -> Router {
-    Router::new()
 }

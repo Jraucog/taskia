@@ -26,13 +26,23 @@ pub enum AppError {
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
         match self {
-            Self::BadRequest(msg) => (StatusCode::BAD_REQUEST, Json(json!({ "error": msg }))).into_response(),
-            Self::Unauthorized(msg) => (StatusCode::UNAUTHORIZED, Json(json!({ "error": msg }))).into_response(),
-            Self::Forbidden(msg) => (StatusCode::FORBIDDEN, Json(json!({ "error": msg }))).into_response(),
-            Self::NotFound(msg) => (StatusCode::NOT_FOUND, Json(json!({ "error": msg }))).into_response(),
+            Self::BadRequest(msg) => {
+                (StatusCode::BAD_REQUEST, Json(json!({ "error": msg }))).into_response()
+            }
+            Self::Unauthorized(msg) => {
+                (StatusCode::UNAUTHORIZED, Json(json!({ "error": msg }))).into_response()
+            }
+            Self::Forbidden(msg) => {
+                (StatusCode::FORBIDDEN, Json(json!({ "error": msg }))).into_response()
+            }
+            Self::NotFound(msg) => {
+                (StatusCode::NOT_FOUND, Json(json!({ "error": msg }))).into_response()
+            }
             Self::TooManyRequests => (
                 StatusCode::TOO_MANY_REQUESTS,
-                Json(json!({ "error": "Demasiadas solicitudes. Intenta nuevamente en un minuto." })),
+                Json(
+                    json!({ "error": "Demasiadas solicitudes. Intenta nuevamente en un minuto." }),
+                ),
             )
                 .into_response(),
             Self::Database(err) => {

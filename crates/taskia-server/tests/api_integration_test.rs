@@ -54,12 +54,18 @@ async fn send_json(
     let parsed = if bytes.is_empty() {
         Value::Null
     } else {
-        serde_json::from_slice(&bytes).unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).into_owned()))
+        serde_json::from_slice(&bytes)
+            .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).into_owned()))
     };
     (status, parsed, headers)
 }
 
-async fn register_user(app: &Router, username: &str, email: &str, password: &str) -> (String, String, i64) {
+async fn register_user(
+    app: &Router,
+    username: &str,
+    email: &str,
+    password: &str,
+) -> (String, String, i64) {
     let (status, body, _) = send_json(
         app,
         Method::POST,
@@ -69,8 +75,14 @@ async fn register_user(app: &Router, username: &str, email: &str, password: &str
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "register failed: {body}");
-    let access = body["tokens"]["access"].as_str().expect("access").to_owned();
-    let refresh = body["tokens"]["refresh"].as_str().expect("refresh").to_owned();
+    let access = body["tokens"]["access"]
+        .as_str()
+        .expect("access")
+        .to_owned();
+    let refresh = body["tokens"]["refresh"]
+        .as_str()
+        .expect("refresh")
+        .to_owned();
     let id = body["user"]["id"].as_i64().expect("user id");
     (access, refresh, id)
 }
@@ -101,7 +113,8 @@ async fn auth_register_login_refresh_and_me_preferences_flow() {
     assert_eq!(st_num, StatusCode::BAD_REQUEST);
 
     // Valid register
-    let (access, refresh, _) = register_user(&app, "joshua", "joshua@taskia.app", "UltraPass99!").await;
+    let (access, refresh, _) =
+        register_user(&app, "joshua", "joshua@taskia.app", "UltraPass99!").await;
 
     // Duplicate username rejected
     let (st_dup, _, _) = send_json(
@@ -149,7 +162,8 @@ async fn auth_register_login_refresh_and_me_preferences_flow() {
     assert!(ref_body["access"].as_str().is_some());
 
     // GET /api/auth/me/ creates preference
-    let (st_me, me_body, _) = send_json(&app, Method::GET, "/api/auth/me/", Some(&access), None).await;
+    let (st_me, me_body, _) =
+        send_json(&app, Method::GET, "/api/auth/me/", Some(&access), None).await;
     assert_eq!(st_me, StatusCode::OK);
     assert_eq!(me_body["username"], "joshua");
     assert!(me_body["coach_preference"].is_object());
@@ -167,7 +181,10 @@ async fn auth_register_login_refresh_and_me_preferences_flow() {
     assert_eq!(upd_body["coach_preference"]["coach"], 2);
     assert_eq!(upd_body["coach_preference"]["notifications_enabled"], true);
     assert_eq!(upd_body["coach_preference"]["intensity_level"], 2);
-    assert_eq!(upd_body["coach_preference"]["coach_details"]["slug"], "marco-aurelio");
+    assert_eq!(
+        upd_body["coach_preference"]["coach_details"]["slug"],
+        "marco-aurelio"
+    );
 }
 
 #[tokio::test]
@@ -266,7 +283,12 @@ async fn habits_crud_toggle_sharing_plan_inheritance_and_metrics() {
     )
     .await;
     assert_eq!(st_sh, StatusCode::OK);
-    assert!(sh_body["shared_with"].as_array().unwrap().contains(&json!("maria")));
+    assert!(
+        sh_body["shared_with"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("maria"))
+    );
 
     // Maria cannot re-share (owner-only -> 403)
     let (st_forb, _, _) = send_json(
@@ -292,9 +314,21 @@ async fn habits_crud_toggle_sharing_plan_inheritance_and_metrics() {
     assert_eq!(tog_body["completed"], true);
 
     // Joshua sees Maria's completion on today endpoint
-    let (st_tod, tod_body, _) = send_json(&app, Method::GET, "/api/habits/today/", Some(&tok_joshua), None).await;
-    assert_eq!(st_tod, StatusCode::OK);
-    let found = tod_body.as_array().unwrap().iter().find(|h| h["id"] == h1_id).unwrap();
+    let (today_status, today_list, _) = send_json(
+        &app,
+        Method::GET,
+        "/api/habits/today/",
+        Some(&tok_joshua),
+        None,
+    )
+    .await;
+    assert_eq!(today_status, StatusCode::OK);
+    let found = today_list
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|h| h["id"] == h1_id)
+        .unwrap();
     assert_eq!(found["today_log"]["completed"], true);
 
     // Share entire plan + verify collaborator auto-inheritance
@@ -310,7 +344,7 @@ async fn habits_crud_toggle_sharing_plan_inheritance_and_metrics() {
         assert_eq!(st, StatusCode::CREATED);
     }
 
-    let (st_sp, sp_body, _) = send_json(
+    let (plan_share_status, plan_share_body, _) = send_json(
         &app,
         Method::POST,
         "/api/habits/share_plan/",
@@ -318,8 +352,8 @@ async fn habits_crud_toggle_sharing_plan_inheritance_and_metrics() {
         Some(json!({ "plan_name": "Supermercado", "username": "maria", "action": "add" })),
     )
     .await;
-    assert_eq!(st_sp, StatusCode::OK);
-    assert_eq!(sp_body["updated_tasks_count"], 2);
+    assert_eq!(plan_share_status, StatusCode::OK);
+    assert_eq!(plan_share_body["updated_tasks_count"], 2);
 
     // Auto-inheritance on newly created habit in same plan
     let (st_inh, inh_habit, _) = send_json(
@@ -331,7 +365,12 @@ async fn habits_crud_toggle_sharing_plan_inheritance_and_metrics() {
     )
     .await;
     assert_eq!(st_inh, StatusCode::CREATED);
-    assert!(inh_habit["shared_with_usernames"].as_array().unwrap().contains(&json!("maria")));
+    assert!(
+        inh_habit["shared_with_usernames"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("maria"))
+    );
 
     // Numeric step mode + metrics summary
     let (st_num, num_h, _) = send_json(
@@ -357,7 +396,14 @@ async fn habits_crud_toggle_sharing_plan_inheritance_and_metrics() {
     assert_eq!(step_res["value"], 2.0);
     assert_eq!(step_res["completed"], false);
 
-    let (st_m, metrics, _) = send_json(&app, Method::GET, "/api/metrics/summary/", Some(&tok_joshua), None).await;
+    let (st_m, metrics, _) = send_json(
+        &app,
+        Method::GET,
+        "/api/metrics/summary/",
+        Some(&tok_joshua),
+        None,
+    )
+    .await;
     assert_eq!(st_m, StatusCode::OK);
     assert_eq!(metrics["total_active_habits"], 5);
     assert_eq!(metrics["completed_today"], 1);
@@ -366,7 +412,8 @@ async fn habits_crud_toggle_sharing_plan_inheritance_and_metrics() {
 #[tokio::test]
 async fn sequential_program_auto_resets_when_previous_day_missed() {
     let (app, pool) = setup_app().await;
-    let (tok, _, user_id) = register_user(&app, "tracy_runner", "tracy@taskia.app", "StrongPass99!").await;
+    let (tok, _, user_id) =
+        register_user(&app, "tracy_runner", "tracy@taskia.app", "StrongPass99!").await;
 
     // Inject 21-day sequential program
     let items: Vec<Value> = (0..21)
@@ -387,7 +434,9 @@ async fn sequential_program_auto_resets_when_previous_day_missed() {
     assert_eq!(st_inj, StatusCode::CREATED);
     let prog_id = prog["id"].as_i64().unwrap();
 
-    let three_days_ago = (Utc::now().date_naive() - Duration::days(3)).format("%Y-%m-%d").to_string();
+    let three_days_ago = (Utc::now().date_naive() - Duration::days(3))
+        .format("%Y-%m-%d")
+        .to_string();
     let (st_enr, enr, _) = send_json(
         &app,
         Method::POST,
@@ -400,7 +449,8 @@ async fn sequential_program_auto_resets_when_previous_day_missed() {
     let enrollment_id = enr["enrollment_id"].as_i64().unwrap();
 
     // Call GET /api/habits/today/ -> must auto-reset start_date to today and return Dia 1
-    let (st_tod, tod_habits, _) = send_json(&app, Method::GET, "/api/habits/today/", Some(&tok), None).await;
+    let (st_tod, tod_habits, _) =
+        send_json(&app, Method::GET, "/api/habits/today/", Some(&tok), None).await;
     assert_eq!(st_tod, StatusCode::OK);
     let titles: Vec<&str> = tod_habits
         .as_array()
@@ -436,4 +486,93 @@ async fn openapi_schema_swagger_docs_and_health_endpoints_work() {
     let (st_d, docs, _) = send_json(&app, Method::GET, "/api/docs/", None, None).await;
     assert_eq!(st_d, StatusCode::OK);
     assert!(docs.as_str().unwrap_or_default().contains("swagger-ui"));
+}
+
+#[tokio::test]
+async fn rate_limiting_blocks_burst_traffic_with_429() {
+    let mut config = ServerConfig::for_testing();
+    config.anon_rate_limit_per_min = 3;
+    let pool = init_db(&config.database_url).await.expect("init db");
+    let app = build_router(AppState { pool, config });
+
+    for _ in 0..3 {
+        let (st, _, _) = send_json(&app, Method::GET, "/api/health/", None, None).await;
+        assert_eq!(st, StatusCode::OK);
+    }
+    let (st_limited, _, _) = send_json(&app, Method::GET, "/api/health/", None, None).await;
+    assert_eq!(st_limited, StatusCode::TOO_MANY_REQUESTS);
+}
+
+#[tokio::test]
+async fn habit_patch_delete_and_legacy_django_password_upgrade() {
+    let (app, pool) = setup_app().await;
+    let (tok, _, _) = register_user(&app, "patcher", "p@taskia.app", "StrongPass99!").await;
+
+    let (st_c, created, _) = send_json(
+        &app,
+        Method::POST,
+        "/api/habits/",
+        Some(&tok),
+        Some(json!({ "title": "Original", "sla_target_percent": 80 })),
+    )
+    .await;
+    assert_eq!(st_c, StatusCode::CREATED);
+    let hid = created["id"].as_i64().unwrap();
+
+    let (st_p, patched, _) = send_json(
+        &app,
+        Method::PATCH,
+        &format!("/api/habits/{hid}/"),
+        Some(&tok),
+        Some(json!({ "title": "Actualizado", "sla_target_percent": 90 })),
+    )
+    .await;
+    assert_eq!(st_p, StatusCode::OK);
+    assert_eq!(patched["title"], "Actualizado");
+    assert_eq!(patched["sla_target_percent"], 90);
+
+    let (st_d, _, _) = send_json(
+        &app,
+        Method::DELETE,
+        &format!("/api/habits/{hid}/"),
+        Some(&tok),
+        None,
+    )
+    .await;
+    assert_eq!(st_d, StatusCode::NO_CONTENT);
+
+    // Insert a legacy Django PBKDF2-SHA256 user and verify transparent upgrade to Argon2id on login
+    let mut derived = [0u8; 32];
+    pbkdf2::pbkdf2_hmac::<sha2::Sha256>(b"DjangoPass99!", b"somesalt", 5000, &mut derived);
+    let legacy_hash = format!(
+        "pbkdf2_sha256$5000$somesalt${}",
+        base64::Engine::encode(&base64::engine::general_purpose::STANDARD, derived)
+    );
+    sqlx::query(
+        "INSERT INTO users (username, email, password_hash) VALUES ('legacy_u', 'l@t.app', ?)",
+    )
+    .bind(&legacy_hash)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (st_l, _, _) = send_json(
+        &app,
+        Method::POST,
+        "/api/auth/login/",
+        None,
+        Some(json!({ "username": "legacy_u", "password": "DjangoPass99!" })),
+    )
+    .await;
+    assert_eq!(st_l, StatusCode::OK);
+
+    let (new_hash,): (String,) =
+        sqlx::query_as("SELECT password_hash FROM users WHERE username = 'legacy_u'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(
+        new_hash.starts_with("$argon2"),
+        "expected automatic upgrade to Argon2id"
+    );
 }
