@@ -88,6 +88,6 @@ cargo llvm-cov --workspace --exclude taskia-web --fail-under-lines 80
 ## 🌐 Despliegue en Producción (Render + GitHub Pages)
 
 - **Backend API (Render Docker):** configurado con [`Dockerfile`](Dockerfile) y [`render.yaml`](render.yaml) (`healthCheckPath: /api/health/`, soporta `PORT` de Render y `TASKIA_JWT_SECRET`).
-- **Frontend WASM PWA (GitHub Pages):** el workflow [`.github/workflows/deploy-gh-pages.yml`](.github/workflows/deploy-gh-pages.yml) compila `crates/taskia-web` con `trunk build --release --public-url /taskia/` apuntando a `TASKIA_API_URL=https://taskia-mt3l.onrender.com/api` y publica automáticamente en la rama `gh-pages`.
+- **Frontend WASM PWA (GitHub Pages):** el workflow [`.github/workflows/deploy-gh-pages.yml`](.github/workflows/deploy-gh-pages.yml) compila `crates/taskia-web` con `trunk build --release --public-url /taskia/` apuntando a `TASKIA_API_URL=https://taskia-1.onrender.com/api` y publica automáticamente en la rama `gh-pages`.
 
 > **Nota de migración:** El historial previo en Python/Django + React queda respaldado en el tag Git `pre-rust-migration`. Los datos existentes de SQLite (`Joshua`, 38 hábitos y registros) fueron migrados a `data/taskia.db` con verificación transparente de hashes PBKDF2-SHA256 y actualización automática a Argon2id al iniciar sesión.

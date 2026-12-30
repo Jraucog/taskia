@@ -38,7 +38,7 @@ pub fn api_base() -> String {
         if let Ok(hostname) = win.location().hostname()
             && hostname.ends_with(".github.io")
         {
-            return "https://taskia-mt3l.onrender.com/api".to_owned();
+            return "https://taskia-1.onrender.com/api".to_owned();
         }
         if let Ok(origin) = win.location().origin() {
             return format!("{origin}/api");
